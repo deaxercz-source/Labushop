@@ -184,6 +184,7 @@ mark{background:#fff2a8;border-radius:3px;color:inherit}
 .ptsadj{display:inline-flex;align-items:center;gap:6px;background:#fff4d6;border:1px solid #e6c35c;border-radius:999px;padding:2px 4px}
 .ptsadj button{width:30px;height:30px;border-radius:50%;border:none;background:#fff;color:#7a5b00;font-size:18px;font-weight:700;line-height:1;cursor:pointer}
 .ptsadj b{min-width:48px;text-align:center;color:#7a5b00;font-size:14px}
+.notetoggle.resolve.on{background:#fff4d6;border-color:#e6c35c;color:#7a5b00}
 .notetoggle.fail.on{background:#f1f1f1;border-color:#bbb;color:#555}
 .pc.failed{opacity:.6}
 .pc.failed .pc-name{text-decoration:line-through}
@@ -460,6 +461,7 @@ body{background:linear-gradient(#f4f8f3,#eaf1ea) fixed}
         <div class="toggles"><button class="notetoggle" id="note-toggle" onclick="toggleNoteFilter()"></button>
           <button class="notetoggle ask" id="ask-toggle" onclick="toggleAskFilter()"></button>
           <button class="notetoggle pts" id="pts-toggle" onclick="togglePtsFilter()"></button>
+          <button class="notetoggle resolve" id="resolve-toggle" onclick="toggleResolveFilter()"></button>
           <button class="notetoggle fail" id="fail-toggle" onclick="toggleFailFilter()"></button></div>
         <div class="filters">
           <select class="input" id="f-rem" onchange="renderPeopleList()">
@@ -680,7 +682,7 @@ function selectProfile(id){
   $('profile-chip').textContent='👤 '+profileName(id)+' ⇄';
   // čistý stav pro nový profil
   openP={};
-  $('f-q').value=''; $('f-range').value='all'; $('f-rem').value='all'; $('f-site').value='all'; shipFilter='all'; noteFilter=false; askFilter=false; ptsFilter=false; failFilter=false;
+  $('f-q').value=''; $('f-range').value='all'; $('f-rem').value='all'; $('f-site').value='all'; shipFilter='all'; noteFilter=false; askFilter=false; ptsFilter=false; failFilter=false; resolveFilter=false;
   $('dash-period').value='today';
   bindProfile();
   showTab('overview');
@@ -832,7 +834,7 @@ function render(){
 }
 function openPerson(id){
   openP[id]=true;
-  $('f-q').value=''; $('f-range').value='all'; $('f-rem').value='all'; $('f-site').value='all'; shipFilter='all'; noteFilter=false; askFilter=false; ptsFilter=false; failFilter=false;
+  $('f-q').value=''; $('f-range').value='all'; $('f-rem').value='all'; $('f-site').value='all'; shipFilter='all'; noteFilter=false; askFilter=false; ptsFilter=false; failFilter=false; resolveFilter=false;
   showTab('people');
   var el=$('pc-'+id); if(el) el.scrollIntoView({block:'center'});
 }
@@ -859,7 +861,7 @@ function renderOverview(){
   var jointProfit=pPepa.profit+pTomas.profit;
   var toSend=data.people.filter(function(p){return shipOf(p)==='todo';}).length;
   var lateCnt=data.people.filter(function(p){return waitDays(p)>=3;}).length;
-  var askCnt=data.people.filter(askDue).length, failedCnt=data.people.filter(isFailed).length;
+  var askCnt=data.people.filter(askDue).length, failedCnt=data.people.filter(isFailed).length, resolveCnt=data.people.filter(isResolve).length;
   var holdCnt=_orders.filter(function(o){return o.profile===profile&&o.status==='hold';}).length;
 
   $('tiles').innerHTML=
@@ -869,6 +871,7 @@ function renderOverview(){
       '<div class="s">'+esc(profileName('pepa'))+' '+kc(pPepa.profit)+' · '+esc(profileName('tomas'))+' '+kc(pTomas.profit)+'</div></div>'+
     '<div class="tile"><div class="k">Lidí</div><div class="v">'+(data.people.length-failedCnt)+'</div>'+(failedCnt?'<div class="s">+ '+failedCnt+' neúspěšných</div>':'')+'</div>'+
     '<div class="tile click" onclick="goToSend()" title="Zobrazit zákazníky k odeslání"><div class="k">📦 Balíků k odeslání</div><div class="v">'+toSend+'</div>'+(lateCnt?'<div class="s" style="color:var(--red);font-weight:600">⚠ '+lateCnt+' čeká 3+ dny</div>':'')+'</div>'+
+    (resolveCnt?'<div class="tile click" onclick="goToResolve()" title="Zobrazit lidi označené k vyřešení"><div class="k">⚠ K vyřešení</div><div class="v" style="color:var(--amber)">'+resolveCnt+'</div></div>':'')+
     (askCnt?'<div class="tile click" onclick="goToAsk()" title="Zobrazit lidi, kterým je čas se zeptat, jestli zásilka dorazila"><div class="k">💬 Zeptat se, jestli dorazilo</div><div class="v" style="color:#1d5fb4">'+askCnt+'</div></div>':'')+
     (holdCnt?'<div class="tile click" onclick="openOrders()" title="Objednávky, které čekají na tvé rozhodnutí"><div class="k">📥 Objednávky k vyřízení</div><div class="v" style="color:var(--red)">'+holdCnt+'</div></div>':'');
 
@@ -1134,12 +1137,14 @@ var noteFilter=false;   // jen lidé s poznámkou
 var askFilter=false;    // jen lidé, kterým je čas se zeptat, jestli zásilka dorazila
 var ptsFilter=false;    // jen lidé, kterým je čas uzavřít body
 var failFilter=false;   // jen neúspěšní (přestali odpovídat)
+var resolveFilter=false; // jen lidé označení „K vyřešení“
 // BODY: 1 bonus = 1 bod. Když člověk už další body získat nemůže, body se „uzavřou“ (zapíše se aktuální počet bonusů).
 // p.ptsTotal = uzavřený počet bodů, p.ptsSpent = už utracené body, p.ptsAt = kdy se uzavřely.
 function bonusCount(p){return data.bonuses.filter(function(b){return b.personId===p.id;}).length;}
 function ptsClosed(p){return p.ptsTotal!=null&&p.ptsTotal!=='';}
 function ptsLeft(p){return ptsClosed(p)?Math.max(0,(Number(p.ptsTotal)||0)-(Number(p.ptsSpent)||0)):0;}
 function isFailed(p){return !!p.failed;}
+function isResolve(p){return !!p.resolve&&!p.failed;}
 function needsClose(p){return !p.failed&&!ptsClosed(p)&&bonusCount(p)>0&&remainingSites(p.id).length===0;}
 function ptsBadge(p){return ptsClosed(p)?' · <span class="pts">⭐ '+ptsLeft(p)+(ptsLeft(p)!==Number(p.ptsTotal)?'/'+p.ptsTotal:'')+'</span>':'';}
 function togglePtsFilter(){ptsFilter=!ptsFilter; renderPeopleList();}
@@ -1200,6 +1205,21 @@ function businessDaysSince(dateStr){
 // Odesláno a Zásilkovna hlásí doručeno, nebo uplynuly 2 pracovní dny; a ještě jsme se nezeptali.
 function askDue(p){return !p.failed&&shipOf(p)==='done'&&!p.askedAt&&(!!p.pktDeliveredAt||(!!p.shipAt&&businessDaysSince(p.shipAt)>=2));}
 function toggleFailFilter(){failFilter=!failFilter; renderPeopleList();}
+// „K vyřešení“ = nejasná nebo rozdělaná věc, ke které se vrátíme (třeba po delší pauze). Člověk se tím vyřadí z „Odeslat“,
+// ale p.ship i shipAt zůstanou, takže po vyřešení se vrátí zpátky. Zásilky k odeslání se tak nepletou s tímhle.
+function toggleResolveFilter(){resolveFilter=!resolveFilter; renderPeopleList();}
+function goToResolve(){resolveFilter=true; showTab('people');}
+function toggleResolve(id,ev){
+  if(ev) ev.stopPropagation();
+  var p=find(data.people,id); if(!p) return;
+  var prev={r:p.resolve,a:p.resolveAt,u:p.updated};
+  if(p.resolve){delete p.resolve; delete p.resolveAt;} else {p.resolve=true; p.resolveAt=nowLocal();}
+  touchPerson(id); save(); render();
+  toast(p.name+(prev.r?' → vyřešeno':' → k vyřešení'),function(){
+    if(prev.r){p.resolve=true; if(prev.a) p.resolveAt=prev.a;} else {delete p.resolve; delete p.resolveAt;}
+    p.updated=prev.u; save(); render();
+  });
+}
 // Neúspěšný = přestal odpovídat. Schová se ze seznamu a počítadel, zůstane dohledatelný (filtr nebo hledání).
 function toggleFailed(id){
   var p=find(data.people,id); if(!p) return;
@@ -1254,6 +1274,7 @@ function waitDays(p){
 }
 function plDays(n){return n+(n===1?' den':(n>=2&&n<=4?' dny':' dní'));}
 function shipPillHTML(p){
+  if(p.resolve) return '<button class="ship todo late" data-id="'+esc(p.id)+'" onclick="toggleResolve(this.dataset.id,event)" title="Čeká na vyřešení'+(p.resolveAt?' od '+esc(fmtDate(p.resolveAt)):'')+'. Klikni, až bude vyřešeno.">⚠ K vyřešení</button>';
   var st=shipOf(p), wd=waitDays(p), late=wd>=3;
   if(askDue(p)) return '<button class="ship ask" data-id="'+esc(p.id)+'" onclick="openAsk(this.dataset.id,event)" title="Odesláno '+esc(fmtDate(p.shipAt))+'. Klikni a zeptej se, jestli zásilka dorazila.">💬 Zeptat se</button>';
   var cls='ship '+st+(late?' late':'');
@@ -1261,11 +1282,11 @@ function shipPillHTML(p){
   var tip=st==='todo'&&p.shipAt?'Čeká na odeslání od '+fmtDate(p.shipAt)+'. Klikni pro přepnutí.':'Klikni pro přepnutí Odeslat / Odesláno';
   return '<button class="'+cls+'" data-id="'+esc(p.id)+'" onclick="cycleShip(this.dataset.id,event)" title="'+esc(tip)+'">'+label+'</button>';
 }
-function shipOf(p){return p.ship==='todo'||p.ship==='done'?p.ship:'';}
+function shipOf(p){return p.resolve?'':(p.ship==='todo'||p.ship==='done'?p.ship:'');}   // „K vyřešení“ se tváří jako bez stavu
 function renderShipSeg(){
   var c={todo:0,done:0,none:0};
   var live=data.people.filter(function(p){return !p.failed;});
-  live.forEach(function(p){c[shipOf(p)||'none']++;});
+  live.forEach(function(p){if(!p.resolve) c[shipOf(p)||'none']++;});
   var T={all:'Vše',todo:'Odeslat',done:'Odesláno',none:'Bez stavu'}, N={all:live.length,todo:c.todo,done:c.done,none:c.none};
   ['all','todo','done','none'].forEach(function(k){
     var b=$('sg-'+k); b.innerHTML=T[k]+'<span class="n">'+N[k]+'</span>'; b.classList.toggle('on',shipFilter===k);
@@ -1280,6 +1301,9 @@ function renderShipSeg(){
   var pb=$('pts-toggle');
   pb.textContent='⭐ K uzavření ('+data.people.filter(needsClose).length+')'+(ptsFilter?' ✕':'');
   pb.classList.toggle('on',ptsFilter);
+  var rb=$('resolve-toggle');
+  rb.textContent='⚠ K vyřešení ('+data.people.filter(isResolve).length+')'+(resolveFilter?' ✕':'');
+  rb.classList.toggle('on',resolveFilter);
   var fb=$('fail-toggle');
   fb.textContent='🚫 Neúspěšní ('+data.people.filter(isFailed).length+')'+(failFilter?' ✕':'');
   fb.classList.toggle('on',failFilter);
@@ -1289,7 +1313,7 @@ function renderShipSeg(){
 // Filtry pod jedním tlačítkem. Panel je vidět, když je něco zapnuté nebo když ho člověk otevřel.
 var filtersOpen=false;
 function activeFilters(){
-  return (noteFilter?1:0)+(askFilter?1:0)+(ptsFilter?1:0)+(failFilter?1:0)+($('f-rem').value!=='all'?1:0)+($('f-range').value!=='all'?1:0)+($('f-site').value!=='all'?1:0);
+  return (noteFilter?1:0)+(askFilter?1:0)+(ptsFilter?1:0)+(failFilter?1:0)+(resolveFilter?1:0)+($('f-rem').value!=='all'?1:0)+($('f-range').value!=='all'?1:0)+($('f-site').value!=='all'?1:0);
 }
 function updateFiltersBtn(){
   var n=activeFilters(), b=$('filters-btn');
@@ -1300,7 +1324,7 @@ function updateFiltersBtn(){
 function toggleFilters(){filtersOpen=!filtersOpen; updateFiltersBtn();}
 function clearFilters(){
   $('f-rem').value='all'; $('f-range').value='all'; if($('f-site')) $('f-site').value='all';
-  noteFilter=false; askFilter=false; ptsFilter=false; failFilter=false; filtersOpen=false;
+  noteFilter=false; askFilter=false; ptsFilter=false; failFilter=false; resolveFilter=false; filtersOpen=false;
   renderPeopleList();
 }
 // ── HISTORIE ZÁSILEK (pro statistiky) ──
@@ -1347,18 +1371,20 @@ function histShip(p,prev,state){                   // změna stavu Odeslat / Ode
 function setShip(id,state,ev){
   if(ev) ev.stopPropagation();
   var p=find(data.people,id); if(!p) return;
-  var prev=shipOf(p), prevAt=p.shipAt||'', prevUpd=p.updated, prevAsk=p.askedAt||'', prevHist=p.hist==null?null:JSON.stringify(p.hist);
+  var prev=shipOf(p), prevRaw=p.ship, prevRes=p.resolve, prevResAt=p.resolveAt, prevAt=p.shipAt||'', prevUpd=p.updated, prevAsk=p.askedAt||'', prevHist=p.hist==null?null:JSON.stringify(p.hist);
   var PK=['pktAt','pktNo','pktId','pktBarcode','pktText','pktCode','pktStatus','pktDeliveredAt'], prevPkt={};
   PK.forEach(function(k){if(p[k]!=null) prevPkt[k]=p[k];});
   ensureHist(p);                                   // historie se dopočítá ještě ze starého stavu
   p.ship=state; p.shipAt=state?nowLocal():''; p.askedAt='';
+  delete p.resolve; delete p.resolveAt;            // nová volba stavu = už se to řeší
   histShip(p,prev,state);
   if(state==='todo'){delete p.pktAt; delete p.pktId; delete p.pktBarcode; delete p.pktText; delete p.pktCode; delete p.pktStatus; delete p.pktDeliveredAt;}
   touchPerson(id);
   save(); render();
   var label={todo:'Odeslat',done:'Odesláno'}[state]||'bez stavu';
   toast(p.name+' → '+label,function(){
-    p.ship=prev; p.shipAt=prevAt; p.updated=prevUpd; p.askedAt=prevAsk;
+    p.ship=prevRaw; p.shipAt=prevAt; p.updated=prevUpd; p.askedAt=prevAsk;
+    if(prevRes){p.resolve=prevRes; if(prevResAt) p.resolveAt=prevResAt;}
     if(prevHist==null) delete p.hist; else p.hist=JSON.parse(prevHist);
     PK.forEach(function(k){if(prevPkt[k]!=null) p[k]=prevPkt[k];});   // vrátí i kód a stav zásilky z Zásilkovny
     save(); render();
@@ -1409,12 +1435,12 @@ function renderPeopleList(){
   renderShipSeg();
   var f={q:$('f-q').value.trim().toLowerCase(),range:$('f-range').value,site:$('f-site').value,rem:$('f-rem').value};
   var bonusFilter=f.range!=='all'||f.site!=='all';
-  var sortMode=$('f-sort').value, RANK={todo:0,'':1,done:2};
+  var sortMode=$('f-sort').value, RANK={r:-1,todo:0,'':1,done:2};
   var people=data.people.map(function(p){return {p:p,t:lastChange(p)};}).sort(function(a,b){
     var byName=String(a.p.name).localeCompare(String(b.p.name),'cs');
     if(sortMode==='az') return byName;
     if(sortMode==='todo'){
-      var sa=shipOf(a.p), sb=shipOf(b.p);
+      var sa=a.p.resolve?'r':shipOf(a.p), sb=b.p.resolve?'r':shipOf(b.p);
       if(sa!==sb) return RANK[sa]-RANK[sb];                  // k odeslání, pak bez stavu, pak odesláno
       if(sa==='todo'){                                       // mezi čekajícími: nejdéle čekající první
         var wa=stampOf(a.p.shipAt), wb=stampOf(b.p.shipAt);
@@ -1429,7 +1455,8 @@ function renderPeopleList(){
   people.forEach(function(p){
     if(f.q&&!personMatches(p,f.q)) return;
     if(failFilter?!p.failed:(p.failed&&!f.q)) return;
-    if(shipFilter!=='all'&&(shipOf(p)||'none')!==shipFilter) return;
+    if(shipFilter!=='all'&&(p.resolve?'resolve':(shipOf(p)||'none'))!==shipFilter) return;
+    if(resolveFilter&&!isResolve(p)) return;
     if(noteFilter&&!personNoteCount(p)) return;
     if(askFilter&&!askDue(p)) return;
     if(ptsFilter&&!needsClose(p)) return;
@@ -1453,13 +1480,13 @@ function renderPeopleList(){
           (rem.length?'<span class="rem">'+rem.length+' stránek zbývá</span>':'<span class="ok">✓ všechny stránky</span>')+ptsBadge(p)+'</div>'+orderLine(p)+'</div>'+
         '<div class="pc-right"><span class="total">'+kc(total)+'</span><span class="shipline">'+
           '<button class="sibtn'+(hasShipInfo(p)?' has':'')+'" data-id="'+esc(p.id)+'" onclick="openShipInfo(this.dataset.id,event)" title="Údaje pro zásilku">📋</button>'+
-          (shipOf(p)?shipPillHTML(p):
+          (shipOf(p)||p.resolve?shipPillHTML(p):
             '<span class="shipq"><button data-id="'+esc(p.id)+'" data-s="todo" onclick="setShip(this.dataset.id,this.dataset.s,event)" title="Odeslat">📦</button>'+
             '<button data-id="'+esc(p.id)+'" data-s="done" onclick="setShip(this.dataset.id,this.dataset.s,event)" title="Odesláno">✅</button></span>')+
         '</span></div><span class="chev">▾</span>'+
       '</div>'+
       '<div class="pc-body">'+
-        '<div class="stats"><span>Bonus <b>'+kc(allTotal)+'</b></span>'+(shipOf(p)&&p.shipAt?'<span>'+(shipOf(p)==='done'?'Odesláno':'K odeslání od')+' <b>'+fmtDate(p.shipAt)+'</b></span>':'')+(p.pktBarcode?'<span>'+(p.pktCode?'Podací kód <b>'+esc(pktFmtCode(p.pktCode))+'</b>':'Zásilka <b>'+esc(p.pktBarcode)+'</b>')+'</span>'+(p.pktStatus?'<span>Stav <b>'+esc(pktStatusText(p))+'</b></span>':''):'')+(p.askedAt?'<span>Zeptáno <b>'+fmtDate(p.askedAt)+'</b></span>':'')+(ptsClosed(p)?'<span>Body <b>'+ptsLeft(p)+' / '+esc(p.ptsTotal)+'</b></span>':'<span>Body <b>'+bonusCount(p)+'</b> (neuzavřeno)</span>')+(lc?'<span>Změna <b>'+fmtDate(lc)+'</b></span>':'')+
+        '<div class="stats"><span>Bonus <b>'+kc(allTotal)+'</b></span>'+(p.resolve&&p.resolveAt?'<span>K vyřešení od <b>'+fmtDate(p.resolveAt)+'</b></span>':'')+(shipOf(p)&&p.shipAt?'<span>'+(shipOf(p)==='done'?'Odesláno':'K odeslání od')+' <b>'+fmtDate(p.shipAt)+'</b></span>':'')+(p.pktBarcode?'<span>'+(p.pktCode?'Podací kód <b>'+esc(pktFmtCode(p.pktCode))+'</b>':'Zásilka <b>'+esc(p.pktBarcode)+'</b>')+'</span>'+(p.pktStatus?'<span>Stav <b>'+esc(pktStatusText(p))+'</b></span>':''):'')+(p.askedAt?'<span>Zeptáno <b>'+fmtDate(p.askedAt)+'</b></span>':'')+(ptsClosed(p)?'<span>Body <b>'+ptsLeft(p)+' / '+esc(p.ptsTotal)+'</b></span>':'<span>Body <b>'+bonusCount(p)+'</b> (neuzavřeno)</span>')+(lc?'<span>Změna <b>'+fmtDate(lc)+'</b></span>':'')+
           (cost?'<span>Náklady <b class="neg">'+kc(cost)+'</b></span><span>Zisk <b class="'+(allTotal-cost>=0?'pos':'neg')+'">'+kc(allTotal-cost)+'</b></span>':'')+
           '</div>'+
         '<div class="sites">'+
@@ -1486,6 +1513,7 @@ function renderPeopleList(){
           '<button class="btn btn-sm" onclick="openCostModal(\''+p.id+'\')">Náklady</button>'+
           (Number(p.ptsSpent)>0?'<button class="btn btn-sm" data-id="'+esc(p.id)+'" onclick="resetSpent(this.dataset.id)">↺ Vrátit utracené ('+esc(p.ptsSpent)+')</button>':'')+
           (ptsClosed(p)?'<button class="btn btn-sm" data-id="'+esc(p.id)+'" onclick="reopenPoints(this.dataset.id)">Znovu otevřít body</button>':'')+
+          (p.resolve||shipOf(p)==='todo'?'<button class="btn btn-sm" data-id="'+esc(p.id)+'" onclick="toggleResolve(this.dataset.id,event)">'+(p.resolve?'✔ Vyřešeno (zpět na Odeslat)':'⚠ Označit k vyřešení')+'</button>':'')+
           (shipOf(p)?'<button class="btn btn-sm" data-id="'+esc(p.id)+'" data-s="" onclick="setShip(this.dataset.id,this.dataset.s,event)">Zrušit označení</button>':'')+
           '<button class="btn btn-sm" onclick="openPersonModal(\''+p.id+'\')">Přejmenovat</button>'+
           '<button class="btn btn-sm btn-danger" onclick="deletePerson(\''+p.id+'\')">Smazat</button>'+
@@ -1930,7 +1958,7 @@ function applyOrder(res,o){
     pointId:pt.id||(keepId?si.pointId||'':''),pointCc:pt.id?pt.cc:(keepId?si.pointCc||'':''),order:res.text};
   delete p.pktAt; delete p.pktId; delete p.pktBarcode; delete p.pktText; delete p.pktCode; delete p.pktStatus; delete p.pktDeliveredAt;
   p.ptsSpent=(Number(p.ptsSpent)||0)+res.cost;
-  p.ship='todo'; p.shipAt=nowLocal(); p.askedAt='';
+  p.ship='todo'; p.shipAt=nowLocal(); p.askedAt=''; delete p.resolve; delete p.resolveAt;
   histOrder(p,res.items);
   touchPerson(p.id); save(); flushSave(); render();            // objednávka je v databázi už označená jako vyřízená, uložit hned
   toast('📥 '+p.name+': '+res.text);
@@ -2206,7 +2234,7 @@ function pktCreate(id){
       if(shipOf(p)!=='done'){                          // vytvořená zásilka (kód) = rovnou „Odesláno“
         var wasShip=shipOf(p);
         histShip(p,wasShip,'done');                    // historie se dopočítá ještě ze starého stavu
-        p.ship='done'; p.shipAt=nowLocal(); p.askedAt='';
+        p.ship='done'; p.shipAt=nowLocal(); p.askedAt=''; delete p.resolve; delete p.resolveAt;
       }
       touchPerson(id); save(); render(); pktRefresh(p);
       var cv=p.pktCode?String(p.pktCode).replace(/\D/g,''):p.pktBarcode;
