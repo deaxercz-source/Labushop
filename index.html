@@ -796,9 +796,29 @@ function filterBonuses(list,f){
   });
 }
 function sumAmount(list){return list.reduce(function(s,b){return s+bonusAmount(b);},0);}
+// Automatické náklady na každou odeslanou zásilku: dárek (součet nákupních cen položek, ORDER_ITEMS.buy) + poštovné 89 Kč.
+// Datum = kdy se odeslalo. Ručně zadaný „Dárek (Kč)“ nebo „Poštovné (Kč)“ u člověka má přednost, ať se nic nepočítá dvakrát.
+var POSTAGE_COST=89;
+function giftBuyCost(it){var def=ORDER_ITEMS.filter(function(x){return x.k===(it&&it.k);})[0]; return (def&&def.buy)||0;}
+function hasManual(d,personId,field){return (d.costs||[]).some(function(c){return c.personId===personId&&parseFloat(c[field])>0;});}
+function giftCosts(d){
+  var out=[]; d=d||{};
+  (d.people||[]).forEach(function(p){
+    var skipGift=hasManual(d,p.id,'gift'), skipPost=hasManual(d,p.id,'postage');
+    histOf(p).forEach(function(e){
+      if(!e.s) return;
+      var a=skipPost?0:POSTAGE_COST;
+      if(!skipGift&&e.i&&e.i.length) a+=e.i.reduce(function(sum,it){return sum+giftBuyCost(it);},0);
+      if(a>0) out.push({personId:p.id,date:String(e.s).slice(0,10),amount:a});
+    });
+  });
+  return out;
+}
+function giftCostIn(d,from){return giftCosts(d).filter(function(g){return inPeriod(g.date,from);}).reduce(function(sum,g){return sum+g.amount;},0);}
 function costOf(personId){
   var c=data.costs.filter(function(x){return x.personId===personId;})[0];
-  return c?(parseFloat(c.gift)||0)+(parseFloat(c.postage)||0)+(parseFloat(c.other)||0):0;
+  var auto=giftCosts(data).filter(function(g){return g.personId===personId;}).reduce(function(sum,g){return sum+g.amount;},0);
+  return (c?(parseFloat(c.gift)||0)+(parseFloat(c.postage)||0)+(parseFloat(c.other)||0):0)+auto;
 }
 function remainingSites(personId){
   var used={};
@@ -846,7 +866,7 @@ function profitOf(d,from){
   var bon=(d.bonuses||[]).reduce(function(s,b){return s+periodAmount(b,from);},0);
   var exp=(d.expenses||[]).filter(function(e){return inPeriod(e.date,from);}).reduce(function(s,e){return s+(Number(e.amount)||0);},0);
   var cost=(d.costs||[]).filter(function(c){return inPeriod(c.date,from);}).reduce(function(s,c){
-    return s+(parseFloat(c.gift)||0)+(parseFloat(c.postage)||0)+(parseFloat(c.other)||0);},0);
+    return s+(parseFloat(c.gift)||0)+(parseFloat(c.postage)||0)+(parseFloat(c.other)||0);},0)+giftCostIn(d,from);
   return {bonuses:bon,spend:exp+cost,profit:bon-exp-cost};
 }
 function renderOverview(){
@@ -856,7 +876,7 @@ function renderOverview(){
   var costs=data.costs.filter(function(c){return inPeriod(c.date,from);});
   var tBon=bon.reduce(function(s,b){return s+periodAmount(b,from);},0);
   var tExp=exp.reduce(function(s,e){return s+(Number(e.amount)||0);},0)+
-    costs.reduce(function(s,c){return s+(parseFloat(c.gift)||0)+(parseFloat(c.postage)||0)+(parseFloat(c.other)||0);},0);
+    costs.reduce(function(s,c){return s+(parseFloat(c.gift)||0)+(parseFloat(c.postage)||0)+(parseFloat(c.other)||0);},0)+giftCostIn(data,from);
   var profit=tBon-tExp;
   var pPepa=profitOf(root,from), pTomas=profitOf(root.profiles&&root.profiles.tomas,from);
   var jointProfit=pPepa.profit+pTomas.profit;
@@ -1058,6 +1078,7 @@ function chartCompute(srcs,from,to,g,metric){
     });
     (d.expenses||[]).forEach(function(x){var i=at(x.date); if(i>=0){var v=Number(x.amount)||0; sp[i]+=v; spend[i]+=v;}});
     (d.costs||[]).forEach(function(c){var i=at(c.date); if(i>=0){var v=(parseFloat(c.gift)||0)+(parseFloat(c.postage)||0)+(parseFloat(c.other)||0); sp[i]+=v; spend[i]+=v;}});
+    giftCosts(d).forEach(function(g){var i=at(g.date); if(i>=0){sp[i]+=g.amount; spend[i]+=g.amount;}});
     return metric==='profit'?mine.map(function(v,i){return v-sp[i];}):mine;
   });
   var vals=bon.map(function(v,i){return metric==='profit'?v-spend[i]:v;});
@@ -1703,6 +1724,7 @@ function openCostModal(personId){
     '<div class="fld"><label>Jiné (Kč)</label><input class="input" id="m-other" type="number" min="0" value="'+esc(c.other||'')+'"></div></div>'+
     '<div class="fld"><label>Datum</label><input class="input" id="m-date" type="date" value="'+esc(c.date||todayISO())+'"></div>'+
     '<div class="fld"><label>Poznámka</label><input class="input" id="m-note" value="'+esc(c.note||'')+'"></div>'+
+    '<div class="cat" style="margin-bottom:6px">U odeslaných zásilek se samo počítá poštovné 89 Kč a dárek (kravičky 100 / 160 / 260 Kč podle velikosti). Vyplníš-li „Dárek (Kč)“ nebo „Poštovné (Kč)“, automatika se u tohoto člověka v té položce vypne.</div>'+
     foot('saveCost(\''+personId+'\')'));
 }
 function saveCost(personId){
@@ -1806,9 +1828,9 @@ function renderNotes(){
 // Appka body ověří (z vlastních dat, ne z toho, co řekl zákazník) a buď objednávku sama použije, nebo ji nechá na tobě.
 // Katalog musí odpovídat objednavka.html (ITEMS / COLORS).
 var ORDER_ITEMS=[
-  {k:'cow16',label:'Kravička 16 cm',cost:1,color:true},
-  {k:'cow38',label:'Kravička 38 cm',cost:2,color:true},
-  {k:'cow60',label:'Kravička 60 cm',cost:3,color:true},
+  {k:'cow16',label:'Kravička 16 cm',cost:1,color:true,buy:100},      // buy = nákupní cena v Kč (náklad na dárek)
+  {k:'cow38',label:'Kravička 38 cm',cost:2,color:true,buy:160},
+  {k:'cow60',label:'Kravička 60 cm',cost:3,color:true,buy:260},
   {k:'dump',label:'Mystery Dumpling',cost:1},
   {k:'butter',label:'Butter Squishy',cost:1},
   {k:'labubu',label:'Labubu',cost:1,pick:true},
