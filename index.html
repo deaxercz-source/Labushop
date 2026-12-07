@@ -796,8 +796,10 @@ function filterBonuses(list,f){
   });
 }
 function sumAmount(list){return list.reduce(function(s,b){return s+bonusAmount(b);},0);}
-// Automatické náklady na každou odeslanou zásilku: dárek (součet nákupních cen položek, ORDER_ITEMS.buy) + poštovné 89 Kč.
-// Datum = kdy se odeslalo. Ručně zadaný „Dárek (Kč)“ nebo „Poštovné (Kč)“ u člověka má přednost, ať se nic nepočítá dvakrát.
+// Automatické náklady u každého člověka zvlášť: dárek (součet nákupních cen položek, ORDER_ITEMS.buy) + poštovné 89 Kč.
+// Počítají se hned, jakmile se vybere, co člověk chce poslat (datum výběru, nemusí být odesláno).
+// Starší zásilky bez výběru položek: jen poštovné, k datu odeslání.
+// Ručně zadaný „Dárek (Kč)“ nebo „Poštovné (Kč)“ u člověka má přednost, ať se nic nepočítá dvakrát.
 var POSTAGE_COST=89;
 function giftBuyCost(it){var def=ORDER_ITEMS.filter(function(x){return x.k===(it&&it.k);})[0]; return (def&&def.buy)||0;}
 function hasManual(d,personId,field){return (d.costs||[]).some(function(c){return c.personId===personId&&parseFloat(c[field])>0;});}
@@ -806,10 +808,13 @@ function giftCosts(d){
   (d.people||[]).forEach(function(p){
     var skipGift=hasManual(d,p.id,'gift'), skipPost=hasManual(d,p.id,'postage');
     histOf(p).forEach(function(e){
-      if(!e.s) return;
+      var has=!!(e.i&&e.i.length);
+      if(!has&&!e.s) return;                                  // nic nevybráno a neodesláno
+      var date=String((has?(e.o||e.s):e.s)||'').slice(0,10);
+      if(!date) return;
       var a=skipPost?0:POSTAGE_COST;
-      if(!skipGift&&e.i&&e.i.length) a+=e.i.reduce(function(sum,it){return sum+giftBuyCost(it);},0);
-      if(a>0) out.push({personId:p.id,date:String(e.s).slice(0,10),amount:a});
+      if(!skipGift&&has) a+=e.i.reduce(function(sum,it){return sum+giftBuyCost(it);},0);
+      if(a>0) out.push({personId:p.id,date:date,amount:a});
     });
   });
   return out;
@@ -1724,7 +1729,7 @@ function openCostModal(personId){
     '<div class="fld"><label>Jiné (Kč)</label><input class="input" id="m-other" type="number" min="0" value="'+esc(c.other||'')+'"></div></div>'+
     '<div class="fld"><label>Datum</label><input class="input" id="m-date" type="date" value="'+esc(c.date||todayISO())+'"></div>'+
     '<div class="fld"><label>Poznámka</label><input class="input" id="m-note" value="'+esc(c.note||'')+'"></div>'+
-    '<div class="cat" style="margin-bottom:6px">U odeslaných zásilek se samo počítá poštovné 89 Kč a dárek (kravičky 100 / 160 / 260 Kč podle velikosti). Vyplníš-li „Dárek (Kč)“ nebo „Poštovné (Kč)“, automatika se u tohoto člověka v té položce vypne.</div>'+
+    '<div class="cat" style="margin-bottom:6px">Hned po výběru, co člověk chce poslat, se samo počítá poštovné 89 Kč a dárek (kravičky 100 / 160 / 260 Kč podle velikosti). Vyplníš-li „Dárek (Kč)“ nebo „Poštovné (Kč)“, automatika se u tohoto člověka v té položce vypne.</div>'+
     foot('saveCost(\''+personId+'\')'));
 }
 function saveCost(personId){
