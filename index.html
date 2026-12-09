@@ -2240,7 +2240,10 @@ function pktLabel(id,auto){
       delete _pktLabelBusy[id]; var q=find(data.people,id)||p;
       if(!res||!res.ok||!res.pdf){
         pktRefresh(q);
-        pktMsg('Štítek se nepodařilo získat'+(res&&res.error?': '+res.error:'')+'. Pokud jsi skript ve Zásilkovně ještě neaktualizoval, vlož do něj nový kód (⚙) a nasaď novou verzi.');
+        var oldScript=res&&/PacketAttributesFault/.test(res.error||'');   // starý skript bere štítek jako vytvoření zásilky
+        pktMsg(oldScript
+          ?'Skript v Google Apps Script je ještě stará verze a štítek neumí. Otevři ⚙, zkopíruj nový kód skriptu, vlož ho do projektu a nasaď novou verzi (Implementovat → Spravovat nasazení → Nová verze). Nic se nevytvořilo.'
+          :'Štítek se nepodařilo získat'+(res&&res.error?': '+res.error:'')+'. Pokud jsi skript ještě neaktualizoval, vlož do něj nový kód (⚙) a nasaď novou verzi.');
         return;
       }
       var bin=atob(res.pdf), arr=new Uint8Array(bin.length);
