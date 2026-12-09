@@ -2211,7 +2211,7 @@ function pktBlockHTML(p){
       '<button class="btn btn-sm" data-id="'+id+'" onclick="pktCancel(this.dataset.id)"'+busy+'>'+(_pktBusy?'⏳ Ruším…':'🗑 Stornovat zásilku')+'</button>'+
       '<button class="btn btn-sm" onclick="pktSyncAll(true)" title="Zkontrolovat stav ve Zásilkovně">🔄</button>'+
       '<button class="btn btn-sm" onclick="openPktSetup()" title="Nastavení propojení">⚙</button>'+
-      '</div><div class="pktmsg" id="si-pktmsg"></div></div>';
+      '</div>'+pktLabelNote(p)+'<div class="pktmsg" id="si-pktmsg"></div></div>';
   }
   if(!pktCfg()){
     return '<div class="pktbox"><b>📦 Zásilka ve Zásilkovně jedním klikem</b><div class="cat" style="margin:4px 0 8px">Nejdřív je potřeba jednorázově propojit Zásilkovnu.</div>'+
@@ -2225,10 +2225,20 @@ function pktBlockHTML(p){
 function pktRefresh(p){var el=$('si-pkt'); if(el&&_siPerson===p.id) el.innerHTML=pktBlockHTML(p);}
 // Štítek (PDF) z API Zásilkovny přes skript. Odkaz platí do obnovení stránky, dál se štítek znovu stáhne tlačítkem.
 var _pktLabel={}, _pktLabelBusy={};
+// Název staženého souboru: podle Instagram jména a čísla zásilky, ať ho jde snadno najít a předat dál (např. jiné session).
+function pktLabelName(p){return 'stitek-'+(normHandle(p.name)||'zasilka')+'-'+String(p.pktBarcode||'').replace(/[^A-Za-z0-9]/g,'')+'.pdf';}
 function pktLabelBtn(p){
   var u=_pktLabel[p.id];
-  if(u) return '<a class="btn btn-sm btn-primary" href="'+esc(u)+'" target="_blank" rel="noopener" download="stitek-'+esc(p.pktBarcode)+'.pdf">🏷 Otevřít štítek (PDF)</a>';
+  if(u) return '<a class="btn btn-sm btn-primary" href="'+esc(u)+'" download="'+esc(pktLabelName(p))+'">⬇ Stáhnout štítek</a>'+
+    '<button class="btn btn-sm" data-id="'+esc(p.id)+'" onclick="pktCopyLabelName(this.dataset.id)" title="Zkopíruje název souboru (pro jinou session)">📋 Název</button>';
   return '<button class="btn btn-sm btn-primary" data-id="'+esc(p.id)+'" onclick="pktLabel(this.dataset.id)"'+(_pktLabelBusy[p.id]?' disabled':'')+'>'+(_pktLabelBusy[p.id]?'⏳ Štítek…':'🏷 Štítek')+'</button>';
+}
+function pktLabelNote(p){
+  return _pktLabel[p.id]?'<div class="cat" style="margin-top:6px">Štítek se stáhne jako <b>'+esc(pktLabelName(p))+'</b> do složky Stažené. Tenhle název řekni dál (odkaz jen v prohlížeči nejde sdílet).</div>':'';
+}
+function pktCopyLabelName(id){
+  var p=find(data.people,id); if(!p) return;
+  copyText(pktLabelName(p)).then(function(){toast('✓ Zkopírováno: '+pktLabelName(p));},function(){toast('Kopírování se nepovedlo');});
 }
 function pktLabel(id,auto){
   var p=find(data.people,id); if(!p||!p.pktBarcode||_pktLabelBusy[id]) return;
@@ -2250,7 +2260,7 @@ function pktLabel(id,auto){
       for(var i=0;i<bin.length;i++) arr[i]=bin.charCodeAt(i);
       _pktLabel[id]=URL.createObjectURL(new Blob([arr],{type:'application/pdf'}));
       pktRefresh(q);
-      if(!auto) window.open(_pktLabel[id],'_blank');
+      if(!auto){var a=document.createElement('a'); a.href=_pktLabel[id]; a.download=pktLabelName(q); document.body.appendChild(a); a.click(); document.body.removeChild(a);}   // rovnou uloží soubor do Stažené
     })
     .catch(function(){delete _pktLabelBusy[id]; pktRefresh(find(data.people,id)||p); pktMsg('Štítek se nepodařilo získat (spojení se skriptem).');});
 }
