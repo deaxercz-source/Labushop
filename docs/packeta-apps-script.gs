@@ -1,4 +1,4 @@
-// LabuShop → Zásilkovna: vytvoří zásilku (vrátí trackovací číslo i podací kód), zjistí stav zásilek, případně zásilku stornuje.
+// LabuShop → Zásilkovna: vytvoří zásilku (vrátí trackovací číslo i podací kód), zjistí stav zásilek, vrátí štítek (PDF), případně zásilku stornuje.
 // API heslo je uložené jen ve „Vlastnostech skriptu“ (PACKETA_PASSWORD), do appky ani na web se nikdy nedostane.
 var API_URL = 'https://www.zasilkovna.cz/api/rest';
 
@@ -12,6 +12,7 @@ function doPost(e) {
     if (!pw) return out_({ ok: false, error: 'Ve vlastnostech skriptu chybí PACKETA_PASSWORD.' });
 
     if (req.action === 'status') return out_({ ok: true, items: status_(pw, Array.isArray(req.items) ? req.items : []) });
+    if (req.action === 'label') return out_(label_(pw, req.packetId, req.format));
 
     var cancel = req.action === 'cancel';
     var xml;
@@ -65,6 +66,20 @@ function status_(pw, items) {
     }
     return out;
   });
+}
+
+// Štítek zásilky jako PDF (base64). Formát: 'A6 on A4' (výchozí), 'A6 on A6', 'A7 on A4', 'A7 on A7', 'A8 on A8', '105x35mm on A4'.
+function label_(pw, packetId, format) {
+  if (!packetId) return { ok: false, error: 'Chybí ID zásilky.' };
+  var id = String(packetId), alt = /^Z/i.test(id) ? id.slice(1) : 'Z' + id, root = null;
+  [id, alt].some(function (pid) {
+    var xml = '<packetLabelPdf><apiPassword>' + esc_(pw) + '</apiPassword><packetId>' + esc_(pid) + '</packetId><format>' + esc_(format || 'A6 on A4') + '</format><offset>0</offset></packetLabelPdf>';
+    var r = UrlFetchApp.fetch(API_URL, { method: 'post', contentType: 'application/xml', payload: xml, muteHttpExceptions: true });
+    root = XmlService.parse(r.getContentText()).getRootElement();
+    return root.getChildText('status') === 'ok';
+  });
+  if (root.getChildText('status') === 'ok') return { ok: true, pdf: root.getChildText('result') };
+  return { ok: false, error: errText_(root) };
 }
 
 // Zavolá metodu s ID zásilky (zkusí zápis s písmenem Z i bez něj) a vrátí kořen odpovědi.
