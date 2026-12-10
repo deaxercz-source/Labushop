@@ -269,9 +269,9 @@ var ITEMS=[
   {k:'cow16',label:'Kravička 16 cm',cost:1,color:true,em:'🐄',img:'img/icon-cow.png'},
   {k:'cow38',label:'Kravička 38 cm',cost:2,color:true,em:'🐄',img:'img/icon-cow.png'},
   {k:'cow60',label:'Kravička 60 cm',cost:3,color:true,em:'🐄',img:'img/icon-cow.png'},
-  {k:'dump',label:'Mystery Dumpling',cost:1,em:'🥟',img:'img/icon-dumpling.png'},
+  {k:'dump',label:'Mystery Dumpling',cost:0.5,em:'🥟',img:'img/icon-dumpling.png'},
   {k:'butter',label:'Butter Squishy',cost:1,em:'🧈',img:'img/icon-butter.png'},
-  {k:'labubu',label:'Labubu',cost:1,em:'🐰',pick:true,img:'img/icon-labubu.png'},
+  {k:'labubu',label:'Labubu',cost:0.5,em:'🐰',pick:true,img:'img/icon-labubu.png'},
   {k:'capy',label:'Kapybara',cost:1,em:'🦫',img:'img/icon-capybara.png'},
   {k:'stitch',label:'Stitch',cost:2,em:'💙'}
 ];
@@ -358,8 +358,9 @@ function norm(s){
   s=s.replace(/^@+/,'').replace(/\s+/g,'');
   return s.replace(/[^a-z0-9._]/g,'');
 }
-function plBodu(n){return n===1?'bodu':(LANG==='sk'?'bodov':'bodů');}   // „z 3 bodů“ / „z 3 bodov“
-function plBody(n){return n===1?'bod':(n>=2&&n<=4?'body':(LANG==='sk'?'bodov':'bodů'));}
+function fp(n){return String(Math.round(Number(n)*100)/100).replace('.',',');}   // 1,5 místo 1.5
+function plBodu(n){if(n%1) return 'bodu'; return n===1?'bodu':(LANG==='sk'?'bodov':'bodů');}   // „z 3 bodů“ / „z 3 bodov“
+function plBody(n){if(n%1) return 'bodu'; return n===1?'bod':(n>=2&&n<=4?'body':(LANG==='sk'?'bodov':'bodů'));}
 function show(id,on){$(id).classList.toggle('hidden',!on);}
 function msg(id,type,text){$(id).innerHTML=text?'<div class="msg '+type+'">'+esc(text)+'</div>':'';}
 
@@ -430,7 +431,7 @@ function lookup(){
     st={handle:h,profile:d.profile||'pepa',left:left,qty:{},colors:{},labubu:[],test:h==='test',open:open,out:out};
     SOLD_OUT=LABUBU.filter(function(sr){return out.indexOf('labubu:'+sr.id)>=0;}).map(function(sr){return sr.id;});
     show('open-note',open); show('order-form',!open);
-    $('pts-left').textContent=left;
+    $('pts-left').textContent=fp(left);
     refreshStep2();
     show('step2',true);
     $('step2').scrollIntoView({behavior:'smooth',block:'start'});
@@ -453,7 +454,7 @@ function refreshStep2(){
 function priceLine(){
   var by={};
   ITEMS.forEach(function(it){(by[it.cost]=by[it.cost]||[]).push(it.label);});
-  return Object.keys(by).sort().map(function(c){return '<b>'+c+' '+plBody(Number(c))+':</b> '+esc(by[c].join(', '));}).join('<br>');
+  return Object.keys(by).sort(function(a,b){return a-b;}).map(function(c){return '<b>'+fp(c)+' '+plBody(Number(c))+':</b> '+esc(by[c].join(', '));}).join('<br>');
 }
 // Došlo = položka je v seznamu, vyprodané jsou všechny její barvy, nebo (u Labubu) všechny krabičky.
 // Jednotlivá barva je v seznamu jako '<položka>:<barva>', třeba 'cow16:Hnědá'.
@@ -469,14 +470,14 @@ function used(){
 }
 function renderItems(){
   var u=used();
-  $('used').textContent=t('used',{u:u,n:st.left,w:plBodu(st.left)});
+  $('used').textContent=t('used',{u:fp(u),n:fp(st.left),w:plBodu(st.left)});
   $('bar').style.width=Math.min(100,Math.round(u/st.left*100))+'%';
   updateBar(u);
   $('items').innerHTML=ITEMS.map(function(it){
     var n=st.qty[it.k]||0;
     var gone=itemOut(it);
     var canAdd=!gone&&u+it.cost<=st.left;
-    var html='<div class="item'+(n?' sel':'')+(gone?' gone':'')+'">'+(it.img?'<span class="em pic"><img src="'+esc(it.img)+'" alt=""></span>':'<span class="em">'+it.em+'</span>')+'<div class="nm">'+esc(it.label)+'<span class="cost">'+(gone?esc(t('gone')):it.cost+' '+plBody(it.cost))+'</span></div>'+
+    var html='<div class="item'+(n?' sel':'')+(gone?' gone':'')+'">'+(it.img?'<span class="em pic"><img src="'+esc(it.img)+'" alt=""></span>':'<span class="em">'+it.em+'</span>')+'<div class="nm">'+esc(it.label)+'<span class="cost">'+(gone?esc(t('gone')):fp(it.cost)+' '+plBody(it.cost))+'</span></div>'+
       '<div class="step"><button type="button" data-k="'+it.k+'" data-d="-1" '+(n?'':'disabled')+' aria-label="'+esc(t('aria_minus'))+'">−</button>'+
       '<span class="n">'+n+'</span>'+
       '<button type="button" data-k="'+it.k+'" data-d="1" '+(canAdd?'':'disabled')+' aria-label="'+esc(t('aria_plus'))+'">+</button></div></div>';
@@ -522,7 +523,7 @@ $('items').addEventListener('click',function(e){
 // ── lišta s body dole: ukáže se, když je karta s body i formulář mimo obrazovku ──
 var ptsVisible=true, formVisible=false;
 function updateBar(u){
-  $('pbar-t').textContent=t('used',{u:u,n:st.left,w:plBodu(st.left)});
+  $('pbar-t').textContent=t('used',{u:fp(u),n:fp(st.left),w:plBodu(st.left)});
   $('pbar-i').style.width=Math.min(100,Math.round(u/st.left*100))+'%';
   show('pbar-go',!st.open&&u>0);                       // u náhledu neuzavřených bodů se objednávat nedá
   schedBar();                                          // po překreslení se rozložení mohlo posunout
@@ -635,7 +636,7 @@ function showSummary(o){
   $('sum').innerHTML='<button type="button" class="x" onclick="closeSummary()" aria-label="'+esc(t('aria_close'))+'">✕</button>'+
     '<h3>'+esc(t('sum_t'))+'</h3><div class="sub">'+esc(t('sum_sub'))+'</div>'+
     '<div class="sumbox"><b>'+esc(t('sum_what'))+'</b><ul>'+o.items.map(function(it){return '<li>'+itemLine(it)+'</li>';}).join('')+'</ul>'+
-      '<div class="tot">'+esc(t('sum_use',{c:cost,n:st.left,w:plBodu(st.left)}))+'</div></div>'+
+      '<div class="tot">'+esc(t('sum_use',{c:fp(cost),n:fp(st.left),w:plBodu(st.left)}))+'</div></div>'+
     '<div class="sumbox"><b>'+esc(t('sum_to'))+'</b>'+esc(o.name)+'<br>'+esc(o.phone)+' · '+esc(o.email)+'<br>📍 '+esc(pt)+'</div>'+
     '<div id="msg3"></div>'+
     '<div class="sumbtns"><button type="button" class="btn ghost" onclick="closeSummary()">'+esc(t('sum_edit'))+'</button>'+
